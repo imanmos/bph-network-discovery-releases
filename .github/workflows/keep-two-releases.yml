@@ -1,0 +1,28 @@
+# Owner, 2026-12-16: when a new version is published, only it and the one before it stay;
+# older releases (their page and installer files) are deleted. Drafts and git tags are left alone.
+# The app's update check asks only for releases/latest, so nothing it needs is removed.
+name: Keep the last two releases
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete releases older than the last two
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/releases?per_page=100" --paginate --slurp |
+            jq -r 'add | map(select(.draft | not)) | sort_by(.published_at) | reverse | .[2:] | .[] | "\(.id) \(.tag_name)"' |
+          while read -r id tag; do
+            echo "Deleting release $tag"
+            gh api -X DELETE "repos/$REPO/releases/$id"
+          done
